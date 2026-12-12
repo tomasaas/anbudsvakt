@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block tittel %}Resultater{% endblock %}
+{% block innhold %}
+{% if siste %}
+<p class="dempet">Siste kjøring: {{ siste.tid | dato }}. MCP-kall brukt: {{ siste.kall }}.</p>
+{% for feil in siste.feil %}<p class="feil">{{ feil }}</p>{% endfor %}
+{% else %}
+<p class="dempet">Jobben har ikke kjørt ennå.</p>
+{% endif %}
+
+{% for traad in traader %}
+<section class="boks">
+  <h2>{{ traad.navn }}{% if not traad.aktiv %} <span class="merke">pause</span>{% endif %}</h2>
+  {% for t in traad.treff %}
+  <article>
+    <h3>
+      {% if t.url %}<a href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ t.tittel }}</a>{% else %}{{ t.tittel }}{% endif %}
+      {% if siste and t.kjoring == siste.tid %}<span class="merke ny">ny</span>{% endif %}
+    </h3>
+    <p>{{ t.begrunnelse }}</p>
+    <dl>
+      <div><dt>Oppdragsgiver</dt><dd>{{ t.oppdragsgiver or "ikke oppgitt" }}</dd></div>
+      <div><dt>Sted</dt><dd>{{ t.sted or "ikke oppgitt" }}</dd></div>
+      <div><dt>Frist</dt><dd>{{ t.frist | dato }}</dd></div>
+      <div><dt>Estimert verdi</dt><dd>{{ t.estimert_verdi | belop }}</dd></div>
+    </dl>
+  </article>
+  {% else %}
+  <p class="dempet">Ingen treff ennå.</p>
+  {% endfor %}
+</section>
+{% else %}
+<p>Ingen tråder ennå. <a href="{{ url_for('traader') }}">Opprett en tråd</a>.</p>
+{% endfor %}
+<p class="dempet">Kilde: <a href="https://anbudsregisteret.no">Anbudsregisteret.no</a></p>
+{% endblock %}

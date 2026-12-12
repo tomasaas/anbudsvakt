@@ -1,0 +1,16 @@
+[Unit]
+Description=Anbudsvakt: den daglige jobben
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# HOME: der ligger Claude-innloggingen og MCP-oppsettet.
+Environment=HOME=/root
+ExecStart=/root/anbudsvakt/run.sh
+TimeoutStartSec=60min
+
+# Viker for resten av serveren, også båten.
+Nice=10
+MemoryMax=900M
+OOMScoreAdjust=500

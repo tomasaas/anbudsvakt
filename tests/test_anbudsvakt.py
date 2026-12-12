@@ -1,0 +1,167 @@
+"""Kjør:  python3 tests/test_anbudsvakt.py
+
+Testene bruker en midlertidig kopi av koden, så de rører verken ekte data, kvote eller e-post.
+"""
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+KOPI = Path(tempfile.mkdtemp(prefix="anbudsvakt-test-")) / "kopi"
+shutil.copytree(Path(__file__).resolve().parent.parent, KOPI, ignore=shutil.ignore_patterns("data", ".git", ".env"))
+(KOPI / ".env").write_text("SITE_PASSWORD=test$pass#ord\nSMTP_USER=BYTT_MEG\nANBUD_API_KEY=ar_test\n")
+sys.path.insert(0, str(KOPI))
+
+import app
+import felles
+import job
+import send_mail
+import visning
+
+TRAAD = {"id": "tomas", "navn": "Tomas", "prompt": "plc", "epost": ["a@example.com"], "aktiv": True}
+
+
+def tearDownModule():
+    shutil.rmtree(KOPI.parent)
+
+
+class MedTommeData(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(felles.DATA, ignore_errors=True)
+        felles.DATA.mkdir()
+
+
+class Kvotevakt(MedTommeData):
+    def kall(self, hendelse, verktoy, argumenter=None, svar=None):
+        inn = {"hook_event_name": hendelse, "tool_name": f"mcp__anbudsregisteret__{verktoy}",
+               "tool_input": argumenter or {}, "tool_response": svar}
+        ut = subprocess.run([sys.executable, KOPI / "mcp_vakt.py"], input=json.dumps(inn), text=True,
+                            capture_output=True)
+        self.assertEqual(ut.returncode, 0, ut.stderr)
+        return "deny" if '"deny"' in ut.stdout else "ok"
+
+    def test_stopper_etter_90_kall(self):
+        felles.skriv_json(felles.KVOTE, {"dato": felles.i_dag(), "kall": [{}] * 89})
+        self.assertEqual(self.kall("PreToolUse", "hent_anbud", {"id": "1"}), "ok")
+        self.assertEqual(self.kall("PreToolUse", "hent_anbud", {"id": "2"}), "deny")
+        self.assertEqual(len(felles.kall_i_dag()), 90)
+
+    def test_ny_dag_nullstiller(self):
+        felles.skriv_json(felles.KVOTE, {"dato": "2020-01-01", "kall": [{}] * 90})
+        self.assertEqual(self.kall("PreToolUse", "hent_anbud"), "ok")
+        self.assertEqual(len(felles.kall_i_dag()), 1)
+
+    def test_lagrede_svar_hentes_ikke_paa_nytt(self):
+        for verktoy in ("liste_steder", "nye_anbud_i_dag"):
+            self.kall("PostToolUse", verktoy, svar=[{"type": "text", "text": '{"treff": []}'}])
+            self.assertEqual(self.kall("PreToolUse", verktoy), "deny")
+        self.assertEqual(self.kall("PreToolUse", "nye_anbud_i_dag", {"side": 2}), "ok")
+
+    def test_feilsvar_lagres_ikke(self):
+        self.kall("PostToolUse", "liste_steder", svar=[{"type": "text", "text": '{"feil": "kvoten er brukt"}'}])
+        self.assertEqual(self.kall("PreToolUse", "liste_steder"), "ok")
+
+    def test_krasj_stopper_kallet(self):
+        ut = subprocess.run([sys.executable, KOPI / "mcp_vakt.py"], input="tull", text=True, capture_output=True)
+        self.assertEqual(ut.returncode, 2)
+
+
+class Jobb(MedTommeData):
+    def slutt(self, treff, pott='{"id": "1"}, {"id": "2"}'):
+        felles.skriv_json(felles.TRAADER, [TRAAD])
+        felles.skriv_json(job.JOBB, {"kjoring": "2026-12-12T06:17:00", "kall_for": 0, "traader": ["tomas"]})
+        felles.skriv_json(felles.INNBOKS / "tomas.json", treff)
+        felles.POTT.mkdir(exist_ok=True)
+        (felles.POTT / "2026-12-12.json").write_text(pott)
+        with self.assertRaises(SystemExit):
+            job.slutt(0)
+        return felles.les_json(felles.RESULTATER / "tomas.json", []), felles.les_kjoringer()[-1]
+
+    def test_lagrer_uten_duplikater_og_sender_en_gang(self):
+        with mock.patch.object(send_mail, "send") as send:
+            self.slutt([{"id": "1", "tittel": "A"}, {"id": "1", "tittel": "A"}])
+            treff, kjoring = self.slutt([{"id": "1", "tittel": "A"}, {"id": "2", "tittel": "B"}])
+            self.slutt([])
+        self.assertEqual([t["id"] for t in treff], ["2", "1"])
+        self.assertEqual(kjoring["nye"], {"tomas": 1})
+        self.assertEqual([k.args[1] for k in send.call_args_list], ["Tomas: 1 nytt anbud"] * 2)
+
+    def test_epost_som_feiler_sendes_neste_gang(self):
+        treff, kjoring = self.slutt([{"id": "1", "tittel": "A"}])   # SMTP mangler i .env
+        self.assertTrue(treff[0]["venter_epost"])
+        self.assertIn("SMTP_USER", kjoring["feil"][0])
+        with mock.patch.object(send_mail, "send") as send:
+            treff, _ = self.slutt([])
+        send.assert_called_once()
+        self.assertFalse(treff[0]["venter_epost"])
+
+    def test_forkaster_oppdiktede_treff_og_fremmede_lenker(self):
+        with mock.patch.object(send_mail, "send"):
+            treff, kjoring = self.slutt([{"id": "99"}, {"id": "1", "url": "javascript:alert(1)"}])
+        self.assertEqual([(t["id"], t["url"]) for t in treff], [("1", "")])
+        self.assertIn("99", kjoring["feil"][0])
+
+
+class Nettside(MedTommeData):
+    def setUp(self):
+        super().setUp()
+        self.klient = app.app.test_client()
+        self.klient.post("/login", data={"passord": "test$pass#ord"}, base_url="https://x")
+
+    def hent(self, sti, klient=None):
+        return (klient or self.klient).get(sti, base_url="https://x")
+
+    def post(self, sti, **data):
+        return self.klient.post(sti, data=data, base_url="https://x", follow_redirects=True).text
+
+    def test_krever_passord(self):
+        ukjent = app.app.test_client()
+        for sti in ("/", "/prompt", "/traader"):
+            self.assertEqual(self.hent(sti, ukjent).status_code, 302)
+            self.assertEqual(self.hent(sti).status_code, 200)
+        with mock.patch("time.sleep"):
+            svar = ukjent.post("/login", data={"passord": "feil"}, base_url="https://x")
+        self.assertIn("Feil passord", svar.text)
+        self.assertEqual(ukjent.post("/traader/ny", base_url="https://x").status_code, 302)
+        self.assertFalse(felles.TRAADER.exists())
+
+    def test_hele_livet_til_en_traad(self):
+        self.post("/traader/ny", navn="Bjørn Åse", epost="a@example.com\nb@example.com, a@example.com")
+        self.post("/prompt/bjorn-ase", prompt="<b>plc</b>\r\nNord-Norge")
+        self.post("/traader/bjorn-ase/aktiv", aktiv="nei")
+        self.assertIn("ugyldig", self.post("/traader/bjorn-ase", navn="Bjørn", epost="tull"))
+        self.post("/traader/bjorn-ase", navn="Bjørn", epost="c@example.com")
+        self.assertEqual(felles.les_json(felles.TRAADER, None), [{
+            "id": "bjorn-ase", "navn": "Bjørn", "prompt": "<b>plc</b>\nNord-Norge",
+            "epost": ["c@example.com"], "aktiv": False}])
+        self.assertIn("&lt;b&gt;plc", self.hent("/prompt").text)
+        self.post("/traader/bjorn-ase/slett")
+        self.assertEqual(felles.les_json(felles.TRAADER, None), [])
+        self.assertEqual(self.klient.post("/traader/finnes-ikke", data={"navn": "x"}, base_url="https://x").status_code, 404)
+
+    def test_treff_fra_siste_kjoring_er_merket_ny(self):
+        felt = {"tittel": "T", "oppdragsgiver": "", "sted": "", "frist": "", "estimert_verdi": 4000000,
+                "url": "", "begrunnelse": ""}
+        felles.skriv_json(felles.TRAADER, [TRAAD])
+        felles.skriv_json(felles.RESULTATER / "tomas.json",
+                          [felt | {"id": "2", "kjoring": "2026-12-12T06:17:00"}, felt | {"id": "1", "kjoring": "eldre"}])
+        job.loggfor("2026-12-12T06:17:00", 12, {"tomas": 1}, [])
+        side = self.hent("/").text
+        self.assertEqual(side.count('class="merke ny"'), 1)
+        self.assertIn("12.12.2026 kl. 06:17. MCP-kall brukt: 12.", side)
+
+
+class Visning(unittest.TestCase):
+    def test_dato_og_belop(self):
+        self.assertEqual(visning.dato("2027-01-14T12:00:00Z"), "14.01.2027 kl. 13:00")
+        self.assertEqual(visning.dato("2027-01-14"), "14.01.2027")
+        self.assertEqual(visning.dato(None), "ikke oppgitt")
+        self.assertEqual(visning.belop(4000000), "4 000 000 kr")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block tittel %}{% endblock %} – Anbudsvakt</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='stil.css') }}">
+</head>
+<body>
+  {% if session.inne %}
+  <header>
+    <strong>Anbudsvakt</strong>
+    <nav>
+      {% for side, navn in [("resultater", "Resultater"), ("prompt", "Instruksjonsprompt"), ("traader", "Tråder")] %}
+      <a href="{{ url_for(side) }}" {% if request.endpoint == side %}aria-current="page"{% endif %}>{{ navn }}</a>
+      {% endfor %}
+    </nav>
+    <form method="post" action="{{ url_for('logg_ut') }}"><button class="lenke">Logg ut</button></form>
+  </header>
+  {% endif %}
+  <main>
+    {% for melding in get_flashed_messages() %}<p class="melding" role="status">{{ melding }}</p>{% endfor %}
+    {% block innhold %}{% endblock %}
+  </main>
+</body>
+</html>

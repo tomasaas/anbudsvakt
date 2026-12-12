@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Nettsiden: viser treff, og lar deg redigere trådene. Starter aldri Claude.
+
+Lytter bare på 127.0.0.1:8090. Caddy står foran med HTTPS.
+"""
+import hmac
+import re
+import secrets
+import sys
+import threading
+import time
+import unicodedata
+from datetime import timedelta
+
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from waitress import serve
+
+import visning
+from felles import RESULTATER, TRAADER, les_env, les_json, les_kjoringer, skriv_json
+
+PASSORD = les_env("SITE_PASSWORD")
+EPOST = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
+
+app = Flask(__name__)
+app.secret_key = secrets.token_bytes(32)   # ny ved hver omstart: da må man logge inn på nytt
+app.config.update(
+    SESSION_COOKIE_SECURE=True,
+    SESSION_COOKIE_SAMESITE="Lax",          # andre nettsteder kan ikke sende skjemaer hit
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+    MAX_CONTENT_LENGTH=1024 * 1024,
+)
+app.jinja_env.filters.update(dato=visning.dato, belop=visning.belop)
+laas = threading.Lock()                     # én endring av threads.json om gangen
+
+
+# --- Innlogging ---
+
+@app.before_request
+def krev_innlogging():
+    if request.endpoint not in ("login", "static") and not session.get("inne"):
+        return redirect(url_for("login"))
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        if hmac.compare_digest(request.form.get("passord", "").encode(), PASSORD.encode()):
+            session.permanent = True
+            session["inne"] = True
+            return redirect(url_for("resultater"))
+        time.sleep(1)   # gjør det tregt å gjette
+        flash("Feil passord.")
+    return render_template("login.html")
+
+
+@app.post("/logg-ut")
+def logg_ut():
+    session.clear()
+    return redirect(url_for("login"))
+
+
+# --- Fane 1: Resultater ---
+
+@app.get("/")
+def resultater():
+    kjoringer = les_kjoringer()
+    traader = les_json(TRAADER, [])
+    for traad in traader:
+        traad["treff"] = les_json(RESULTATER / f"{traad['id']}.json", [])   # nyeste først
+    return render_template("resultater.html", traader=traader, siste=kjoringer[-1] if kjoringer else None)
+
+
+# --- Fane 2: Instruksjonsprompt ---
+
+@app.get("/prompt")
+def prompt():
+    return render_template("prompt.html", traader=les_json(TRAADER, []))
+
+
+@app.post("/prompt/<traad_id>")
+def lagre_prompt(traad_id):
+    navn = endre_traad(traad_id, prompt=request.form.get("prompt", "").replace("\r\n", "\n").strip())
+    flash(f"Lagret instruksen for {navn}. Den brukes fra neste kjøring.")
+    return redirect(url_for("prompt"))
+
+
+# --- Fane 3: Tråder ---
+
+@app.get("/traader")
+def traader():
+    return render_template("traader.html", traader=les_json(TRAADER, []))
+
+
+@app.post("/traader/ny")
+def ny_traad():
+    navn, epost = les_skjema()
+    if navn:
+        with laas:
+            alle = les_json(TRAADER, [])
+            ny = {"id": ledig_id(navn, {t["id"] for t in alle}), "navn": navn, "prompt": "",
+                  "epost": epost, "aktiv": True}
+            skriv_json(TRAADER, alle + [ny])
+        flash(f"Opprettet {navn}. Skriv en instruks under Instruksjonsprompt.")
+    return redirect(url_for("traader"))
+
+
+@app.post("/traader/<traad_id>")
+def lagre_traad(traad_id):
+    navn, epost = les_skjema()
+    if navn:
+        endre_traad(traad_id, navn=navn, epost=epost)
+        flash(f"Lagret {navn}.")
+    return redirect(url_for("traader"))
+
+
+@app.post("/traader/<traad_id>/aktiv")
+def sett_aktiv(traad_id):
+    aktiv = request.form.get("aktiv") == "ja"
+    navn = endre_traad(traad_id, aktiv=aktiv)
+    flash(f"{navn} er {'aktiv' if aktiv else 'satt på pause'}.")
+    return redirect(url_for("traader"))
+
+
+@app.post("/traader/<traad_id>/slett")
+def slett_traad(traad_id):
+    with laas:
+        alle = les_json(TRAADER, [])
+        beholdes = [t for t in alle if t["id"] != traad_id]
+        if len(beholdes) == len(alle):
+            abort(404)
+        skriv_json(TRAADER, beholdes)
+        (RESULTATER / f"{traad_id}.json").unlink(missing_ok=True)
+    flash("Tråden og treffene er slettet.")
+    return redirect(url_for("traader"))
+
+
+# --- Hjelpere ---
+
+def endre_traad(traad_id, **endringer):
+    """Oppdaterer én tråd i threads.json og returnerer navnet."""
+    with laas:
+        alle = les_json(TRAADER, [])
+        traad = next((t for t in alle if t["id"] == traad_id), None)
+        if traad is None:
+            abort(404)
+        traad.update(endringer)
+        skriv_json(TRAADER, alle)
+        return traad["navn"]
+
+
+def les_skjema():
+    """Navn og e-postadresser fra skjemaet. Navnet er tomt hvis noe er ugyldig."""
+    navn = " ".join(request.form.get("navn", "").split())[:80]
+    epost = list(dict.fromkeys(re.split(r"[\s,;]+", request.form.get("epost", "").strip())))
+    epost = [e for e in epost if e]
+    ugyldige = [e for e in epost if not EPOST.fullmatch(e)]
+    if not navn:
+        flash("Ikke lagret: tråden må ha et navn.")
+    if ugyldige:
+        flash(f"Ikke lagret: ugyldig e-postadresse: {', '.join(ugyldige)}")
+        navn = ""
+    return navn, epost
+
+
+def ledig_id(navn, opptatt):
+    """'Bjørn Åse' -> 'bjorn-ase', med tall bak hvis den er tatt. Brukes som filnavn."""
+    tekst = navn.lower().replace("ø", "o").replace("æ", "ae")
+    tekst = unicodedata.normalize("NFKD", tekst).encode("ascii", "ignore").decode()
+    grunn = re.sub(r"[^a-z0-9]+", "-", tekst).strip("-") or "traad"
+    forslag, nummer = grunn, 2
+    while forslag in opptatt:
+        forslag, nummer = f"{grunn}-{nummer}", nummer + 1
+    return forslag
+
+
+if __name__ == "__main__":
+    if not PASSORD:
+        sys.exit("SITE_PASSWORD mangler i .env")
+    serve(app, host="127.0.0.1", port=8090)

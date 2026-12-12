@@ -1,0 +1,9 @@
+[Unit]
+Description=Anbudsvakt: hver morgen kl. 06:17 norsk tid
+
+[Timer]
+OnCalendar=*-*-* 06:17:00 Europe/Oslo
+Persistent=true
+
+[Install]
+WantedBy=timers.target

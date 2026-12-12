@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block tittel %}Instruksjonsprompt{% endblock %}
+{% block innhold %}
+<p class="dempet">Skriv fritt hva tråden skal finne, og hva den skal la være. Teksten er hele filteret.</p>
+{% for traad in traader %}
+<form method="post" action="{{ url_for('lagre_prompt', traad_id=traad.id) }}" class="boks">
+  <h2><label for="prompt-{{ traad.id }}">{{ traad.navn }}</label></h2>
+  <textarea id="prompt-{{ traad.id }}" name="prompt" rows="8"
+    placeholder="automasjon og PLC, helst Nord-Norge, ikke over 5 MNOK, ikke renhold">
+{{ traad.prompt }}</textarea>
+  <button>Lagre</button>
+</form>
+{% else %}
+<p>Ingen tråder ennå. <a href="{{ url_for('traader') }}">Opprett en tråd</a>.</p>
+{% endfor %}
+{% endblock %}

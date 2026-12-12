@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block tittel %}Tråder{% endblock %}
+{% block innhold %}
+{% for traad in traader %}
+<section class="boks">
+  <h2>{{ traad.navn }}{% if not traad.aktiv %} <span class="merke">pause</span>{% endif %}</h2>
+  <form method="post" action="{{ url_for('lagre_traad', traad_id=traad.id) }}">
+    <label for="navn-{{ traad.id }}">Navn</label>
+    <input id="navn-{{ traad.id }}" name="navn" value="{{ traad.navn }}" maxlength="80" required>
+    <label for="epost-{{ traad.id }}">E-postmottakere, én per linje</label>
+    <textarea id="epost-{{ traad.id }}" name="epost" rows="3">
+{{ traad.epost | join("\n") }}</textarea>
+    <button>Lagre</button>
+  </form>
+  <div class="handlinger">
+    <form method="post" action="{{ url_for('sett_aktiv', traad_id=traad.id) }}">
+      <button class="svak" name="aktiv" value="{{ 'nei' if traad.aktiv else 'ja' }}">{{ "Sett på pause" if traad.aktiv else "Aktiver" }}</button>
+    </form>
+    <details>
+      <summary>Slett</summary>
+      <form method="post" action="{{ url_for('slett_traad', traad_id=traad.id) }}">
+        <button class="fare">Slett {{ traad.navn }} og alle treffene</button>
+      </form>
+    </details>
+  </div>
+</section>
+{% endfor %}
+<form method="post" action="{{ url_for('ny_traad') }}" class="boks">
+  <h2>Ny tråd</h2>
+  <label for="navn">Navn</label>
+  <input id="navn" name="navn" maxlength="80" required>
+  <label for="epost">E-postmottakere, én per linje</label>
+  <textarea id="epost" name="epost" rows="3"></textarea>
+  <button>Opprett</button>
+</form>
+{% endblock %}

@@ -1,0 +1,20 @@
+[Unit]
+Description=Anbudsvakt: nettsiden
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -B /root/anbudsvakt/app.py
+Restart=on-failure
+MemoryMax=200M
+
+# Nettsiden ser bare sin egen mappe, ikke resten av /root, og kan bare skrive i data/.
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/root/anbudsvakt
+BindPaths=/root/anbudsvakt/data
+PrivateTmp=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

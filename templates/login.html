@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block tittel %}Logg inn{% endblock %}
+{% block innhold %}
+<form method="post" class="boks smal">
+  <h1>Anbudsvakt</h1>
+  <label for="passord">Passord</label>
+  <input id="passord" name="passord" type="password" autocomplete="current-password" required autofocus>
+  <button>Logg inn</button>
+</form>
+{% endblock %}
