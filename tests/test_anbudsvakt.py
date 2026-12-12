@@ -7,7 +7,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -44,8 +46,24 @@ class Kvotevakt(MedTommeData):
         self.assertEqual(ut.returncode, 0, ut.stderr)
         return "deny" if '"deny"' in ut.stdout else "ok"
 
+    def gammelt(self, sekunder):
+        return {"tid": (felles.naa() - timedelta(seconds=sekunder)).isoformat()}
+
+    def test_venter_naar_minuttet_er_fullt(self):
+        felles.skriv_json(felles.KVOTE, {"dato": felles.i_dag(), "kall": [self.gammelt(58)] * 25})
+        start = time.monotonic()
+        self.assertEqual(self.kall("PreToolUse", "hent_anbud"), "ok")
+        self.assertGreater(time.monotonic() - start, 1.5)
+        self.assertEqual(len(felles.kall_i_dag()), 26)
+
+    def test_venter_ikke_naar_minuttet_har_plass(self):
+        felles.skriv_json(felles.KVOTE, {"dato": felles.i_dag(), "kall": [self.gammelt(1)] * 24})
+        start = time.monotonic()
+        self.kall("PreToolUse", "hent_anbud")
+        self.assertLess(time.monotonic() - start, 1)
+
     def test_stopper_etter_90_kall(self):
-        felles.skriv_json(felles.KVOTE, {"dato": felles.i_dag(), "kall": [{}] * 89})
+        felles.skriv_json(felles.KVOTE, {"dato": felles.i_dag(), "kall": [self.gammelt(3600)] * 89})
         self.assertEqual(self.kall("PreToolUse", "hent_anbud", {"id": "1"}), "ok")
         self.assertEqual(self.kall("PreToolUse", "hent_anbud", {"id": "2"}), "deny")
         self.assertEqual(len(felles.kall_i_dag()), 90)

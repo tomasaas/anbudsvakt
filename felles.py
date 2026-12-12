@@ -17,6 +17,7 @@ KVOTE = DATA / "kvote.json"         # dagens MCP-kall
 KJORINGER = DATA / "runs.log"       # én JSON-linje per kjøring
 
 MAKS_KALL = 90                      # per døgn. Gratisnøkkelen har 100.
+MAKS_PER_MINUTT = 25                # Gratisnøkkelen har 30.
 
 
 def naa():

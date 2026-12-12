@@ -46,7 +46,7 @@ Kjører du jobben flere ganger samme dag, brukes dagens lagrede søkesvar på ny
 | `run.sh` | Den daglige jobben, med tilgangene Claude får |
 | `job_prompt.md` | Det Claude får beskjed om. Endre denne for å endre hvordan jobben leter. |
 | `job.py` | Før og etter Claude: oppdraget, kontroll av treff, lagring, e-post og logg |
-| `mcp_vakt.py`, `job_settings.json` | Teller MCP-kall, stopper på 90 og lagrer svar som kan brukes på nytt |
+| `mcp_vakt.py`, `job_settings.json` | Teller MCP-kall, stopper på 90 per døgn, holder farten under 30 i minuttet, og lagrer svar som kan brukes på nytt |
 | `send_mail.py` | E-post |
 | `felles.py`, `visning.py` | Filer, `.env` og tid. Datoer og beløp på norsk. |
 | `deploy/` | Tjenestene for systemd og siten for Caddy |

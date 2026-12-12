@@ -9,13 +9,13 @@
     "PreToolUse": [
       {
         "matcher": "mcp__.*",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/mcp_vakt.py\"" }]
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/mcp_vakt.py\"", "timeout": 300 }]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "mcp__.*",
-        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/mcp_vakt.py\"" }]
+        "hooks": [{ "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/mcp_vakt.py\"", "timeout": 300 }]
       }
     ]
   }
