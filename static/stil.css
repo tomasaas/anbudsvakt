@@ -36,7 +36,7 @@ main { max-width: 52rem; margin: 0 auto; padding: 1.25rem; }
 .merke.ny { background: var(--farge); border-color: var(--farge); color: var(--paa-farge); }
 
 article { padding: 1rem 0; border-top: 1px solid var(--kant); overflow-wrap: anywhere; }
-h2 + article { margin-top: 1rem; }
+.rad + article { margin-top: 1rem; }
 article:last-child { padding-bottom: 0; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .5rem 1rem; margin: .75rem 0 0; }
 dt { font-size: .85rem; color: var(--dempet); }
@@ -50,8 +50,13 @@ textarea { resize: vertical; }
 button { margin-top: .75rem; padding: .5rem 1rem; font: inherit; cursor: pointer; border-radius: 6px;
   border: 1px solid var(--farge); background: var(--farge); color: var(--paa-farge); }
 button.svak { background: none; color: var(--farge); margin: 0; }
+button.liten { padding: .2rem .7rem; font-size: .9rem; white-space: nowrap; }
 button.fare { background: none; border-color: var(--fare); color: var(--fare); }
 button.lenke { margin: 0; padding: 0; border: 0; background: none; color: var(--dempet); text-decoration: underline; }
+.rad { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
+.kvitterte { margin-top: 1rem; border-top: 1px solid var(--kant); overflow-wrap: anywhere; }
+.kvitterte summary { color: var(--dempet); }
+.kvitterte .rad { padding: .4rem 0; }
 .handlinger { display: flex; flex-wrap: wrap; align-items: start; gap: 1.5rem; margin-top: 1rem;
   padding-top: 1rem; border-top: 1px solid var(--kant); }
 summary { padding: .5rem 0; cursor: pointer; color: var(--fare); }

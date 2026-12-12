@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import send_mail
 from felles import (CACHE, DATA, INNBOKS, KJORINGER, MAKS_KALL, POTT, RESULTATER, TRAADER,
-                    i_dag, kall_i_dag, les_env, les_json, naa, skriv_json)
+                    endre_treff, i_dag, kall_i_dag, laas, les_env, les_json, naa, skriv_json)
 
 JOBB = DATA / "jobb.json"   # det «slutt» må vite om kjøringen som «start» begynte på
 DAG = 24 * 60 * 60
@@ -88,18 +88,19 @@ def lagre_nye_treff(traad, kjoring, pott_tekst, feil):
         return 0
 
     sti = RESULTATER / f"{traad['id']}.json"
-    treff = les_json(sti, [])
-    kjente = {t["id"] for t in treff}
-    nye = []
-    for kandidat in innboks:
-        t = rens(kandidat)
-        if not t["id"] or f'"{t["id"]}"' not in pott_tekst:   # finnes ikke i noe søkesvar: ikke stol på det
-            feil.append(f"{traad['navn']}: forkastet treff som ikke finnes i søkesvarene: {t['id'] or 'uten id'}")
-        elif t["id"] not in kjente:
-            kjente.add(t["id"])
-            nye.append(t | {"kjoring": kjoring, "venter_epost": bool(traad["epost"])})
-    if nye:
-        skriv_json(sti, nye + treff)
+    with laas(sti):
+        treff = les_json(sti, [])
+        kjente = {t["id"] for t in treff}
+        nye = []
+        for kandidat in innboks:
+            t = rens(kandidat)
+            if not t["id"] or f'"{t["id"]}"' not in pott_tekst:   # finnes ikke i noe søkesvar: ikke stol på det
+                feil.append(f"{traad['navn']}: forkastet treff som ikke finnes i søkesvarene: {t['id'] or 'uten id'}")
+            elif t["id"] not in kjente:
+                kjente.add(t["id"])
+                nye.append(t | {"kjoring": kjoring, "venter_epost": bool(traad["epost"]), "kvittert": False})
+        if nye:
+            skriv_json(sti, nye + treff)
     return len(nye)
 
 
@@ -124,14 +125,11 @@ def rens(kandidat):
 def send_ventende(traad):
     """Sender treff som ikke er sendt ennå, også fra tidligere kjøringer der e-posten feilet."""
     sti = RESULTATER / f"{traad['id']}.json"
-    treff = les_json(sti, [])
-    ventende = [t for t in treff if t["venter_epost"]]
+    ventende = [t for t in les_json(sti, []) if t["venter_epost"] and not t.get("kvittert")]
     if not ventende or not traad["epost"]:
         return
     send_mail.send_treff(traad, ventende)
-    for t in ventende:
-        t["venter_epost"] = False
-    skriv_json(sti, treff)
+    endre_treff(traad["id"], {t["id"] for t in ventende}, venter_epost=False)
 
 
 def loggfor(kjoring, kall, nye, feil):

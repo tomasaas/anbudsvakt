@@ -36,6 +36,8 @@ En **tråd** er en søkeprofil: navn, instruks, e-postmottakere, og aktiv eller 
 | Sjekk MCP-koblingen | `ANBUD_API_KEY=ar_... claude mcp list` (fra denne mappa) |
 | Tester | `python3 tests/test_anbudsvakt.py` |
 
+Under Resultater kan du kvittere treff du er ferdig med. De skjules, men blir liggende i `data/results/`, så jobben ikke finner dem på nytt. De kan hentes tilbake under «Kvitterte».
+
 Kjører du jobben flere ganger samme dag, brukes dagens lagrede søkesvar på nytt. Kvoten gjelder hele døgnet.
 
 ## Filer

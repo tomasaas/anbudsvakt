@@ -1,7 +1,9 @@
 """Det nettsiden og den daglige jobben har til felles: filstier, .env, JSON-filer og tid."""
+import fcntl
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -49,6 +51,15 @@ def skriv_json(sti, innhold):
         raise
 
 
+@contextmanager
+def laas(sti):
+    """Hold denne mens du leser, endrer og skriver en fil, så nettsiden og jobben ikke sletter hverandres endringer."""
+    sti.parent.mkdir(parents=True, exist_ok=True)
+    with open(sti.parent / f".{sti.name}.lock", "w") as fil:
+        fcntl.flock(fil, fcntl.LOCK_EX)
+        yield
+
+
 def les_env(navn):
     """Henter en verdi fra .env. Gir tom tekst hvis den mangler eller fortsatt er BYTT_MEG."""
     for linje in (ROT / ".env").read_text(encoding="utf-8").splitlines():
@@ -57,6 +68,17 @@ def les_env(navn):
             verdi = verdi.strip()
             return "" if verdi == "BYTT_MEG" else verdi
     return ""
+
+
+def endre_treff(traad_id, treff_ider, **endringer):
+    """Oppdaterer de valgte treffene i results-fila til tråden."""
+    sti = RESULTATER / f"{traad_id}.json"
+    with laas(sti):
+        treff = les_json(sti, [])
+        for t in treff:
+            if t["id"] in treff_ider:
+                t.update(endringer)
+        skriv_json(sti, treff)
 
 
 def les_kjoringer():

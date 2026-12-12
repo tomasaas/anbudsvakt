@@ -108,6 +108,13 @@ class Jobb(MedTommeData):
         self.assertEqual(kjoring["nye"], {"tomas": 1})
         self.assertEqual([k.args[1] for k in send.call_args_list], ["Tomas: 1 nytt anbud"] * 2)
 
+    def test_kvittert_treff_kommer_ikke_tilbake(self):
+        with mock.patch.object(send_mail, "send"):
+            self.slutt([{"id": "1", "tittel": "A"}])
+            felles.endre_treff("tomas", {"1"}, kvittert=True)
+            treff, _ = self.slutt([{"id": "1", "tittel": "A"}])
+        self.assertEqual([(t["id"], t["kvittert"]) for t in treff], [("1", True)])
+
     def test_epost_som_feiler_sendes_neste_gang(self):
         treff, kjoring = self.slutt([{"id": "1", "tittel": "A"}])   # SMTP mangler i .env
         self.assertTrue(treff[0]["venter_epost"])
@@ -171,6 +178,30 @@ class Nettside(MedTommeData):
         side = self.hent("/").text
         self.assertEqual(side.count('class="merke ny"'), 1)
         self.assertIn("12.12.2026 kl. 06:17. MCP-kall brukt: 12.", side)
+
+
+    def test_kvittering(self):
+        felt = {"oppdragsgiver": "", "sted": "", "frist": "", "estimert_verdi": None, "url": "", "begrunnelse": "",
+                "kjoring": "x", "venter_epost": True}
+        felles.skriv_json(felles.TRAADER, [TRAAD])
+        felles.skriv_json(felles.RESULTATER / "tomas.json", [felt | {"id": i, "tittel": f"Anbud {i}"} for i in "123"])
+
+        def kvitterte():
+            return [t["id"] for t in felles.les_json(felles.RESULTATER / "tomas.json", []) if t.get("kvittert")]
+
+        self.assertIn("Kvitter alle", self.hent("/").text)
+        side = self.post("/treff/tomas", id="1", kvittert="ja")
+        self.assertEqual(kvitterte(), ["1"])
+        self.assertIn("Kvitterte (1)", side)
+        self.assertEqual(side.count("<article>"), 2)
+        self.assertIn("Alle treff er kvittert", self.post("/treff/tomas", id=["2", "3"], kvittert="ja"))
+        self.post("/treff/tomas", id="2", kvittert="nei")
+        self.assertEqual(kvitterte(), ["1", "3"])
+        self.assertEqual(self.klient.post("/treff/ukjent", base_url="https://x").status_code, 404)
+
+        with mock.patch.object(send_mail, "send_treff") as send:   # kvitterte treff sendes ikke
+            job.send_ventende(TRAAD)
+        self.assertEqual([t["id"] for t in send.call_args.args[1]], ["2"])
 
 
 class Visning(unittest.TestCase):

@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block tittel %}Resultater{% endblock %}
+
+{# Knapp som kvitterer treffene, eller henter dem tilbake. #}
+{% macro kvitter_knapp(traad, treff, tekst, kvittert, hva) %}
+<form method="post" action="{{ url_for('kvitter', traad_id=traad.id) }}">
+  {% for t in treff %}<input type="hidden" name="id" value="{{ t.id }}">{% endfor %}
+  <button class="svak liten" name="kvittert" value="{{ kvittert }}" aria-label="{{ tekst }}: {{ hva }}">{{ tekst }}</button>
+</form>
+{% endmacro %}
+
 {% block innhold %}
 {% if siste %}
 <p class="dempet">Siste kjøring: {{ siste.tid | dato }}. MCP-kall brukt: {{ siste.kall }}.</p>
@@ -9,14 +18,22 @@
 {% endif %}
 
 {% for traad in traader %}
-<section class="boks">
-  <h2>{{ traad.navn }}{% if not traad.aktiv %} <span class="merke">pause</span>{% endif %}</h2>
-  {% for t in traad.treff %}
+{% set aapne = traad.treff | rejectattr("kvittert") | list %}
+{% set kvitterte = traad.treff | selectattr("kvittert") | list %}
+<section class="boks" id="{{ traad.id }}">
+  <div class="rad">
+    <h2>{{ traad.navn }}{% if not traad.aktiv %} <span class="merke">pause</span>{% endif %}</h2>
+    {% if aapne | length > 1 %}{{ kvitter_knapp(traad, aapne, "Kvitter alle", "ja", traad.navn) }}{% endif %}
+  </div>
+  {% for t in aapne %}
   <article>
-    <h3>
-      {% if t.url %}<a href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ t.tittel }}</a>{% else %}{{ t.tittel }}{% endif %}
-      {% if siste and t.kjoring == siste.tid %}<span class="merke ny">ny</span>{% endif %}
-    </h3>
+    <div class="rad">
+      <h3>
+        {% if t.url %}<a href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ t.tittel }}</a>{% else %}{{ t.tittel }}{% endif %}
+        {% if siste and t.kjoring == siste.tid %}<span class="merke ny">ny</span>{% endif %}
+      </h3>
+      {{ kvitter_knapp(traad, [t], "Kvitter", "ja", t.tittel) }}
+    </div>
     <p>{{ t.begrunnelse }}</p>
     <dl>
       <div><dt>Oppdragsgiver</dt><dd>{{ t.oppdragsgiver or "ikke oppgitt" }}</dd></div>
@@ -26,8 +43,19 @@
     </dl>
   </article>
   {% else %}
-  <p class="dempet">Ingen treff ennå.</p>
+  <p class="dempet">{{ "Alle treff er kvittert." if kvitterte else "Ingen treff ennå." }}</p>
   {% endfor %}
+  {% if kvitterte %}
+  <details class="kvitterte">
+    <summary>Kvitterte ({{ kvitterte | length }})</summary>
+    {% for t in kvitterte %}
+    <div class="rad">
+      <span>{% if t.url %}<a href="{{ t.url }}" target="_blank" rel="noopener noreferrer">{{ t.tittel }}</a>{% else %}{{ t.tittel }}{% endif %}</span>
+      {{ kvitter_knapp(traad, [t], "Hent tilbake", "nei", t.tittel) }}
+    </div>
+    {% endfor %}
+  </details>
+  {% endif %}
 </section>
 {% else %}
 <p>Ingen tråder ennå. <a href="{{ url_for('traader') }}">Opprett en tråd</a>.</p>

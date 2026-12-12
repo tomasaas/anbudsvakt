@@ -7,14 +7,13 @@ Etter: lagrer søkesvar i dagens pott og faste lister i cachen.
 
 Slik holdes kvoten uansett hva språkmodellen finner på.
 """
-import fcntl
 import hashlib
 import json
 import sys
 import time
 from datetime import datetime
 
-from felles import (CACHE, DATA, KVOTE, MAKS_KALL, MAKS_PER_MINUTT, POTT, i_dag, kall_i_dag, les_json, naa,
+from felles import (CACHE, KVOTE, MAKS_KALL, MAKS_PER_MINUTT, POTT, i_dag, kall_i_dag, laas, les_json, naa,
                     skriv_json)
 
 FASTE_LISTER = {"liste_bransjer", "liste_steder", "sok_cpv"}   # lagres en uke (ryddes i job.py)
@@ -86,11 +85,9 @@ def main():
     verktoy = hendelse["tool_name"].rsplit("__", 1)[-1]
     argumenter = hendelse.get("tool_input") or {}
 
-    DATA.mkdir(exist_ok=True)
     vent = 1
     while vent > 0:
-        with open(DATA / ".kvote.lock", "w") as laas:   # kall kan gå parallelt
-            fcntl.flock(laas, fcntl.LOCK_EX)
+        with laas(KVOTE):   # kall kan gå parallelt
             if hendelse["hook_event_name"] == "PostToolUse":
                 return etter_kall(verktoy, argumenter, hendelse.get("tool_response"))
             tillatt, melding, vent = for_kall(verktoy, argumenter)

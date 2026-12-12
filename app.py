@@ -7,7 +7,6 @@ import hmac
 import re
 import secrets
 import sys
-import threading
 import time
 import unicodedata
 from datetime import timedelta
@@ -16,7 +15,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from waitress import serve
 
 import visning
-from felles import RESULTATER, TRAADER, les_env, les_json, les_kjoringer, skriv_json
+from felles import RESULTATER, TRAADER, endre_treff, laas, les_env, les_json, les_kjoringer, skriv_json
 
 PASSORD = les_env("SITE_PASSWORD")
 EPOST = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
@@ -30,7 +29,6 @@ app.config.update(
     MAX_CONTENT_LENGTH=1024 * 1024,
 )
 app.jinja_env.filters.update(dato=visning.dato, belop=visning.belop)
-laas = threading.Lock()                     # én endring av threads.json om gangen
 
 
 # --- Innlogging ---
@@ -70,6 +68,15 @@ def resultater():
     return render_template("resultater.html", traader=traader, siste=kjoringer[-1] if kjoringer else None)
 
 
+@app.post("/treff/<traad_id>")
+def kvitter(traad_id):
+    """Kvitterer treffene i skjemaet, eller henter dem tilbake. De blir liggende i fila, så jobben ikke finner dem igjen."""
+    if traad_id not in {t["id"] for t in les_json(TRAADER, [])}:
+        abort(404)
+    endre_treff(traad_id, set(request.form.getlist("id")), kvittert=request.form.get("kvittert") == "ja")
+    return redirect(url_for("resultater", _anchor=traad_id))
+
+
 # --- Fane 2: Instruksjonsprompt ---
 
 @app.get("/prompt")
@@ -95,7 +102,7 @@ def traader():
 def ny_traad():
     navn, epost = les_skjema()
     if navn:
-        with laas:
+        with laas(TRAADER):
             alle = les_json(TRAADER, [])
             ny = {"id": ledig_id(navn, {t["id"] for t in alle}), "navn": navn, "prompt": "",
                   "epost": epost, "aktiv": True}
@@ -123,7 +130,7 @@ def sett_aktiv(traad_id):
 
 @app.post("/traader/<traad_id>/slett")
 def slett_traad(traad_id):
-    with laas:
+    with laas(TRAADER):
         alle = les_json(TRAADER, [])
         beholdes = [t for t in alle if t["id"] != traad_id]
         if len(beholdes) == len(alle):
@@ -138,7 +145,7 @@ def slett_traad(traad_id):
 
 def endre_traad(traad_id, **endringer):
     """Oppdaterer én tråd i threads.json og returnerer navnet."""
-    with laas:
+    with laas(TRAADER):
         alle = les_json(TRAADER, [])
         traad = next((t for t in alle if t["id"] == traad_id), None)
         if traad is None:
