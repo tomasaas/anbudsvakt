@@ -17,7 +17,6 @@ ANBUD_API_KEY="$(python3 -c 'import felles; print(felles.les_env("ANBUD_API_KEY"
 export ANBUD_API_KEY
 # Bare anbudsregisteret: ikke Google Drive og andre koblinger fra claude.ai. Ikke noe minne mellom kjøringer.
 export ENABLE_CLAUDEAI_MCP_SERVERS=false CLAUDE_CODE_DISABLE_AUTO_MEMORY=1
-export MAX_MCP_OUTPUT_TOKENS=60000   # plass til 100 anbud i ett svar
 
 # --tools: Claude har ingen Bash. dontAsk: alt som ikke er tillatt under, blir avvist.
 # --allowedTools: Claude kan bare skrive i data/inbox/. job.py kontrollerer og lagrer treffene etterpå.

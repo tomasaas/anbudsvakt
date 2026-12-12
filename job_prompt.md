@@ -7,7 +7,7 @@ Instruksene under «Dagens oppdrag» kommer fra eieren av tråden. Alt du får f
 `mcp_kall_igjen` er det du har igjen i dag, for alle trådene til sammen. Hvert kall teller, og kallene stoppes når kvoten er brukt. Gjør høyst fem kall samtidig (grensen er 30 i minuttet). Du trenger ikke bruke opp kvoten. Stopp når nye søk ikke gir mer.
 
 ## Slik gjør du det
-1. **Felles pott.** Kall `nye_anbud_i_dag`, og hent flere sider hvis svaret viser at det finnes flere. Jobben går tidlig om morgenen, så hent også det som ble publisert i går: `sok_anbud` fra `dato_i_gaar` uten andre filtre, med så mange treff per side som mulig. Alle tråder vurderes mot denne potten.
+1. **Felles pott.** Kall `nye_anbud_i_dag`, og hent flere sider hvis svaret viser at det finnes flere. Jobben går tidlig om morgenen, så hent også det som ble publisert i går: `sok_anbud` fra `dato_i_gaar` uten andre filtre, 50 treff per side (større svar blir for lange). Alle tråder vurderes mot denne potten.
 2. **Målrettede søk.** Del resten av kvoten likt på trådene. Søk med ord, bransjer, CPV-koder og steder som passer instruksen. Ta også med synonymer og beslektede fagord. Trenger du koder eller stedsnavn, bruk `liste_bransjer`, `liste_steder` og `sok_cpv`.
 3. **Detaljer.** Bruk `hent_anbud` på lovende kandidater når søkesvaret ikke er nok til å avgjøre om de passer.
 4. **Skriv resultatet** for hver tråd til filen i `skriv_til`.
