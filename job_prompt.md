@@ -17,7 +17,7 @@ Alle søkesvar lagres også i `pott_fil`. Er et svar for langt til å vises, ell
 ## Hva som er et treff
 - Instruksen er hele filteret. Det eieren ikke vil ha, skal ikke med. Ord som «helst» er et ønske, ikke et krav.
 - Mangler en opplysning, for eksempel verdien, kan anbudet likevel være med. Si fra om det i begrunnelsen.
-- Ta bare med anbud det fortsatt går an å levere tilbud på, hvis ikke instruksen ber om noe annet, for eksempel forhåndskunngjøringer.
+- Ta bare med anbud det fortsatt går an å levere tilbud på.
 - Hopp over alt i `allerede_funnet`, og nye utgaver av de samme anbudene (se `andre_versjoner`).
 - Heller få gode treff enn mange svake.
 
