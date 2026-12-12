@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -171,18 +171,22 @@ class Nettside(MedTommeData):
     def test_treff_fra_siste_kjoring_er_merket_ny(self):
         felt = {"tittel": "T", "oppdragsgiver": "", "sted": "", "frist": "", "estimert_verdi": 4000000,
                 "url": "", "begrunnelse": ""}
+        i_dag = felles.i_dag()
         felles.skriv_json(felles.TRAADER, [TRAAD])
-        felles.skriv_json(felles.RESULTATER / "tomas.json",
-                          [felt | {"id": "2", "kjoring": "2026-12-12T06:17:00"}, felt | {"id": "1", "kjoring": "eldre"}])
-        job.loggfor("2026-12-12T06:17:00", 12, {"tomas": 1}, [])
+        felles.skriv_json(felles.RESULTATER / "tomas.json", [
+            felt | {"id": "3", "kjoring": f"{i_dag}T06:17:00"},
+            felt | {"id": "2", "kjoring": f"{i_dag}T05:00:00"},
+            felt | {"id": "1", "kjoring": "2020-01-01T06:17:00"}])   # for gammelt til å vises
+        job.loggfor(f"{i_dag}T06:17:00", 12, {"tomas": 1}, [])
         side = self.hent("/").text
+        self.assertEqual(side.count("<article>"), 2)
         self.assertEqual(side.count('class="merke ny"'), 1)
-        self.assertIn("12.12.2026 kl. 06:17. MCP-kall brukt: 12.", side)
+        self.assertIn(f"{visning.dato(i_dag)} kl. 06:17. MCP-kall brukt: 12.", side)
 
 
     def test_kvittering(self):
         felt = {"oppdragsgiver": "", "sted": "", "frist": "", "estimert_verdi": None, "url": "", "begrunnelse": "",
-                "kjoring": "x", "venter_epost": True}
+                "kjoring": felles.naa().isoformat(), "venter_epost": True}
         felles.skriv_json(felles.TRAADER, [TRAAD])
         felles.skriv_json(felles.RESULTATER / "tomas.json", [felt | {"id": i, "tittel": f"Anbud {i}"} for i in "123"])
 
@@ -205,6 +209,12 @@ class Nettside(MedTommeData):
 
 
 class Visning(unittest.TestCase):
+    def test_forrige_uke_forsvinner_paa_tirsdag(self):
+        self.assertEqual(felles.vises_fra(date(2026, 12, 13)), date(2026, 12, 7))    # søndag
+        self.assertEqual(felles.vises_fra(date(2026, 12, 14)), date(2026, 12, 7))    # mandag: forrige uke vises ennå
+        self.assertEqual(felles.vises_fra(date(2026, 12, 15)), date(2026, 12, 14))   # tirsdag: bare denne uka
+        self.assertEqual(felles.vises_fra(date(2026, 12, 21)), date(2026, 12, 14))   # neste mandag
+
     def test_dato_og_belop(self):
         self.assertEqual(visning.dato("2027-01-14T12:00:00Z"), "14.01.2027 kl. 13:00")
         self.assertEqual(visning.dato("2027-01-14"), "14.01.2027")

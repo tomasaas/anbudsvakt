@@ -17,6 +17,8 @@
 <p class="dempet">Jobben har ikke kjørt ennå.</p>
 {% endif %}
 
+<p class="dempet">Viser treff funnet fra og med mandag {{ fra | dato }}. Hver tirsdag forsvinner treffene fra uka før.</p>
+
 {% for traad in traader %}
 {% set aapne = traad.treff | rejectattr("kvittert") | list %}
 {% set kvitterte = traad.treff | selectattr("kvittert") | list %}
@@ -43,7 +45,7 @@
     </dl>
   </article>
   {% else %}
-  <p class="dempet">{{ "Alle treff er kvittert." if kvitterte else "Ingen treff ennå." }}</p>
+  <p class="dempet">{{ "Alle treff er kvittert." if kvitterte else "Ingen treff i perioden." }}</p>
   {% endfor %}
   {% if kvitterte %}
   <details class="kvitterte">

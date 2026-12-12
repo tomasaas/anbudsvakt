@@ -15,7 +15,7 @@ from flask import Flask, abort, flash, redirect, render_template, request, sessi
 from waitress import serve
 
 import visning
-from felles import RESULTATER, TRAADER, endre_treff, laas, les_env, les_json, les_kjoringer, skriv_json
+from felles import RESULTATER, TRAADER, endre_treff, laas, les_env, les_json, les_kjoringer, naa, skriv_json, vises_fra
 
 PASSORD = les_env("SITE_PASSWORD")
 EPOST = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
@@ -63,9 +63,11 @@ def logg_ut():
 def resultater():
     kjoringer = les_kjoringer()
     traader = les_json(TRAADER, [])
-    for traad in traader:
-        traad["treff"] = les_json(RESULTATER / f"{traad['id']}.json", [])   # nyeste først
-    return render_template("resultater.html", traader=traader, siste=kjoringer[-1] if kjoringer else None)
+    fra = vises_fra(naa().date()).isoformat()
+    for traad in traader:   # eldre treff blir liggende i fila, så jobben ikke finner dem igjen
+        treff = les_json(RESULTATER / f"{traad['id']}.json", [])   # nyeste først
+        traad["treff"] = [t for t in treff if t["kjoring"][:10] >= fra]
+    return render_template("resultater.html", traader=traader, fra=fra, siste=kjoringer[-1] if kjoringer else None)
 
 
 @app.post("/treff/<traad_id>")

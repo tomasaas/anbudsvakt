@@ -38,6 +38,8 @@ En **tråd** er en søkeprofil: navn, instruks, e-postmottakere, og aktiv eller 
 
 Under Resultater kan du kvittere treff du er ferdig med. De skjules, men blir liggende i `data/results/`, så jobben ikke finner dem på nytt. De kan hentes tilbake under «Kvitterte».
 
+Treffene hoper seg opp gjennom uka. Hver tirsdag (fra midnatt) skjules treffene fra uka før, så mandagen kan brukes til å se over dem. Også de blir liggende i `data/results/`.
+
 Kjører du jobben flere ganger samme dag, brukes dagens lagrede søkesvar på nytt. Kvoten gjelder hele døgnet.
 
 ## Filer

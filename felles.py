@@ -4,7 +4,7 @@ import json
 import os
 import tempfile
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -29,6 +29,12 @@ def naa():
 
 def i_dag():
     return naa().date().isoformat()
+
+
+def vises_fra(dag):
+    """Første dag nettsiden viser treff fra: mandag denne uka. På mandager vises også hele forrige uke."""
+    i_gaar = dag - timedelta(days=1)
+    return i_gaar - timedelta(days=i_gaar.weekday())
 
 
 def les_json(sti, standard):
