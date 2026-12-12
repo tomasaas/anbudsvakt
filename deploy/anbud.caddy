@@ -1,5 +1,4 @@
-
-# Anbudsvakt, se ~/anbudsvakt/README.md
+# Ligger i /etc/caddy/sites/, som Caddyfile henter inn. Se ~/anbudsvakt/README.md
 anbud.eksempel.no {
 	reverse_proxy 127.0.0.1:8090
 }

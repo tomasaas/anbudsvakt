@@ -67,11 +67,7 @@ Anbudstekst er skrevet av fremmede og kan inneholde instrukser til Claude. Derfo
 - **Jobben feiler:** se `feil` i siste linje av `data/runs.log`, og så `data/logs/`.
 - **E-posten feilet:** treffene venter og sendes ved neste kjøring.
 - **Claude er logget ut:** kjør `claude` i terminalen og logg inn.
-- **`anbud.eksempel.no` sluttet å virke etter `make password` eller `make install`:** de skriver `/etc/caddy/Caddyfile` på nytt. Legg siten tilbake:
-  ```
-  cat ~/anbudsvakt/deploy/anbud.caddy >> /etc/caddy/Caddyfile
-  caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
-  ```
+- **`anbud.eksempel.no` svarer ikke:** sjekk at `/etc/caddy/sites/anbud.caddy` finnes, og at `/etc/caddy/Caddyfile` har linja `import /etc/caddy/sites/*.caddy`.
 
 ## Ny server
 
@@ -83,4 +79,6 @@ claude mcp add --transport http anbudsregisteret https://anbudsregisteret.no/mcp
 systemctl enable --now /root/anbudsvakt/deploy/anbudsvakt-web.service
 systemctl link /root/anbudsvakt/deploy/anbudsvakt-jobb.service
 systemctl enable --now /root/anbudsvakt/deploy/anbudsvakt-jobb.timer
+install -D -m 644 deploy/anbud.caddy /etc/caddy/sites/anbud.caddy
+caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
 ```
