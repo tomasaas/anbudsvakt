@@ -1,4 +1,5 @@
-# Ligger i /etc/caddy/sites/, som Caddyfile henter inn. Se ~/anbudsvakt/README.md
+# Mal. Kopier til /etc/caddy/sites/anbud.caddy og bytt ut domenet med ditt eget.
+# Caddyfile må hente den inn med linja:  import /etc/caddy/sites/*.caddy
 anbud.eksempel.no {
 	reverse_proxy 127.0.0.1:8090
 }

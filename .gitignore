@@ -2,3 +2,5 @@
 *.swp
 data/
 __pycache__/
+SERVER.md
+deploy/*.caddy
