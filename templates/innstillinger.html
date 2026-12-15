@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block tittel %}Innstillinger{% endblock %}
+
+{% macro ukedag_valg(navn, valgt) %}
+<select id="{{ navn }}" name="{{ navn }}">
+  {% for dag in UKEDAGER %}<option value="{{ loop.index0 }}" {% if loop.index0 == valgt %}selected{% endif %}>{{ dag | capitalize }}</option>{% endfor %}
+</select>
+{% endmacro %}
+
+{% block innhold %}
+<form method="post" action="{{ url_for('lagre_innstillinger') }}">
+  <fieldset class="boks" id="epost">
+    <legend><h2>E-postvarsling</h2></legend>
+    <p class="dempet">Søket kjører hver morgen kl. 06:17. E-posten samler alle nye treff siden forrige e-post.
+      Velger du et klokkeslett før søket er ferdig, kommer dagens treff i neste e-post.</p>
+
+    <p class="etikett">Hvor ofte</p>
+    {% for verdi, tekst in [("daglig", "Daglig"), ("annenhver", "Annen hver dag"), ("ukentlig", "Ukentlig")] %}
+    <label class="valg"><input type="radio" name="hyppighet" value="{{ verdi }}" {% if innst.epost.hyppighet == verdi %}checked{% endif %}> {{ tekst }}</label>
+    {% endfor %}
+
+    <div class="bare-ukentlig">
+      <label for="epost_ukedag">Ukedag</label>
+      {{ ukedag_valg("epost_ukedag", innst.epost.ukedag) }}
+    </div>
+
+    <label for="klokkeslett">Klokkeslett</label>
+    <input id="klokkeslett" name="klokkeslett" type="time" value="{{ innst.epost.klokkeslett }}" required class="kort">
+    <p class="dempet">E-posten går innen fem minutter etter klokkeslettet. Ingen nye treff, ingen e-post.</p>
+
+    {% if status %}
+    <table>
+      <thead><tr><th>Tråd</th><th>Forrige e-post</th><th>Neste</th></tr></thead>
+      <tbody>
+      {% for traad in traader if traad.id in status %}
+      {% set s = status[traad.id] %}
+      <tr>
+        <td>{{ traad.navn }}</td>
+        <td>{{ s.sist_sendt | dato if s.sist_sendt else "ingen ennå" }}</td>
+        <td>{{ s.neste.isoformat(timespec="minutes") | dato }}</td>
+      </tr>
+      {% if s.feil %}<tr><td colspan="3" class="feil">{{ s.feil }}. Prøver igjen {{ s.prov_igjen | dato }}.</td></tr>{% endif %}
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="dempet">Ingen aktive tråder har e-postmottakere. Legg dem inn under <a href="{{ url_for('traader') }}">Tråder</a>.</p>
+    {% endif %}
+  </fieldset>
+
+  <fieldset class="boks" id="fjern">
+    <legend><h2>Når treff fjernes</h2></legend>
+    <p class="dempet">Gjelder bare det som vises under Resultater. Treffene blir liggende i <code>data/results/</code>, så jobben ikke finner dem på nytt.</p>
+
+    <label class="valg"><input type="radio" name="maate" value="ukentlig" {% if innst.fjern.maate == "ukentlig" %}checked{% endif %}> Hver uke: treffene fra uka før forsvinner på en fast dag</label>
+    <div class="bare-ukentlig">
+      <label for="fjern_ukedag">Ukedag</label>
+      {{ ukedag_valg("fjern_ukedag", innst.fjern.ukedag) }}
+      <p class="dempet">Tirsdag gir deg mandagen til å se over forrige uke.</p>
+    </div>
+
+    <label class="valg"><input type="radio" name="maate" value="dager" {% if innst.fjern.maate == "dager" %}checked{% endif %}> Etter et antall dager</label>
+    <div class="bare-dager">
+      <label for="dager">Antall dager</label>
+      <input id="dager" name="dager" type="number" min="1" max="365" value="{{ innst.fjern.dager }}" class="kort">
+    </div>
+  </fieldset>
+
+  <button>Lagre</button>
+</form>
+{% endblock %}

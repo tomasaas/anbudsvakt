@@ -17,6 +17,14 @@ POTT = DATA / "pool"                # ÅÅÅÅ-MM-DD.json: dagens søkesvar
 CACHE = DATA / "cache"              # lister som sjelden endrer seg
 KVOTE = DATA / "kvote.json"         # dagens MCP-kall
 KJORINGER = DATA / "runs.log"       # én JSON-linje per kjøring
+INNSTILLINGER = DATA / "innstillinger.json"   # når e-posten sendes, og når treff fjernes
+UTSENDING = DATA / "utsending.json"           # <tråd-id>: siste e-post, og feil
+
+STANDARD = {
+    "epost": {"hyppighet": "daglig", "klokkeslett": "07:00", "ukedag": 0},   # daglig, annenhver, ukentlig
+    "fjern": {"maate": "ukentlig", "ukedag": 1, "dager": 14},              # ukentlig eller dager
+}
+HYPPIGHET_DAGER = {"daglig": 1, "annenhver": 2}
 
 MAKS_KALL = 90                      # per døgn. Gratisnøkkelen har 100.
 MAKS_PER_MINUTT = 25                # Gratisnøkkelen har 30.
@@ -31,10 +39,33 @@ def i_dag():
     return naa().date().isoformat()
 
 
-def vises_fra(dag):
-    """Første dag nettsiden viser treff fra: mandag denne uka. På mandager vises også hele forrige uke."""
-    i_gaar = dag - timedelta(days=1)
-    return i_gaar - timedelta(days=i_gaar.weekday())
+def les_innstillinger():
+    lagret = les_json(INNSTILLINGER, {})
+    return {del_: STANDARD[del_] | lagret.get(del_, {}) for del_ in STANDARD}
+
+
+def vises_fra(dag, fjern=None):
+    """Første dag nettsiden viser treff fra.
+
+    ukentlig: treffene fra uka før forsvinner på valgt ukedag. Med tirsdag vises forrige uke også på mandag.
+    dager: treff eldre enn så mange dager forsvinner.
+    """
+    fjern = fjern or STANDARD["fjern"]
+    if fjern["maate"] == "dager":
+        return dag - timedelta(days=fjern["dager"] - 1)
+    mandag = dag - timedelta(days=dag.weekday())
+    return mandag - timedelta(days=7) if dag.weekday() < fjern["ukedag"] else mandag
+
+
+def neste_epost(epost, sist_sendt, naa_):
+    """Når neste e-post skal gå. sist_sendt er datoen den forrige gikk, eller None."""
+    time_, minutt = map(int, epost["klokkeslett"].split(":"))
+    if epost["hyppighet"] == "ukentlig":
+        dag = sist_sendt + timedelta(days=1) if sist_sendt else naa_.date()
+        dag += timedelta(days=(epost["ukedag"] - dag.weekday()) % 7)
+    else:
+        dag = sist_sendt + timedelta(days=HYPPIGHET_DAGER[epost["hyppighet"]]) if sist_sendt else naa_.date()
+    return datetime.combine(dag, datetime.min.time(), naa_.tzinfo).replace(hour=time_, minute=minutt)
 
 
 def les_json(sti, standard):

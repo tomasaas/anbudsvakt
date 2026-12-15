@@ -12,7 +12,7 @@
   <header>
     <strong>Anbudsvakt</strong>
     <nav>
-      {% for side, navn in [("resultater", "Resultater"), ("prompt", "Instruksjonsprompt"), ("traader", "Tråder")] %}
+      {% for side, navn in [("resultater", "Resultater"), ("prompt", "Instruksjonsprompt"), ("traader", "Tråder"), ("innstillinger", "Innstillinger")] %}
       <a href="{{ url_for(side) }}" {% if request.endpoint == side %}aria-current="page"{% endif %}>{{ navn }}</a>
       {% endfor %}
     </nav>

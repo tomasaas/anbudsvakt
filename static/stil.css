@@ -61,3 +61,21 @@ button.lenke { margin: 0; padding: 0; border: 0; background: none; color: var(--
   padding-top: 1rem; border-top: 1px solid var(--kant); }
 summary { padding: .5rem 0; cursor: pointer; color: var(--fare); }
 :focus-visible { outline: 2px solid var(--farge); outline-offset: 2px; }
+
+fieldset.boks { min-width: 0; }
+legend { float: left; width: 100%; padding: 0; margin-bottom: .25rem; }
+legend + * { clear: both; }
+.etikett { margin: .75rem 0 .25rem; }
+label.valg { display: flex; align-items: center; gap: .5rem; margin: .35rem 0; }
+label.valg input { width: auto; margin: 0; accent-color: var(--farge); }
+select { padding: .5rem .7rem; font: inherit; color: inherit; background: var(--bakgrunn);
+  border: 1px solid var(--kant); border-radius: 6px; }
+input.kort { width: auto; min-width: 8rem; }
+.bare-ukentlig, .bare-dager { margin-left: 1.6rem; }
+#epost:has(input[name="hyppighet"]:not([value="ukentlig"]):checked) .bare-ukentlig,
+#fjern:has(input[value="dager"]:checked) .bare-ukentlig,
+#fjern:has(input[value="ukentlig"]:checked) .bare-dager { display: none; }
+#epost .bare-ukentlig { margin-left: 0; }
+table { width: 100%; margin-top: 1rem; border-collapse: collapse; }
+th, td { padding: .4rem .5rem .4rem 0; text-align: left; border-top: 1px solid var(--kant); }
+th { font-size: .85rem; font-weight: 500; color: var(--dempet); }

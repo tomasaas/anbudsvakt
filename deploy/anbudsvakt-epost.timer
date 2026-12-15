@@ -1,0 +1,9 @@
+[Unit]
+Description=Anbudsvakt: sjekker hvert 5. minutt om det er tid for e-post
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+
+[Install]
+WantedBy=timers.target

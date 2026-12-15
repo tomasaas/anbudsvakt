@@ -17,7 +17,12 @@
 <p class="dempet">Jobben har ikke kjørt ennå.</p>
 {% endif %}
 
-<p class="dempet">Viser treff funnet fra og med mandag {{ fra | dato }}. Hver tirsdag forsvinner treffene fra uka før.</p>
+{% for feil in epost_feil %}<p class="feil">{{ feil }}</p>{% endfor %}
+
+<p class="dempet">Viser treff funnet fra og med {{ fra | dato }}.
+{% if fjern.maate == "dager" %}Treff forsvinner etter {{ fjern.dager }} {{ "dag" if fjern.dager == 1 else "dager" }}.
+{% else %}Hver {{ UKEDAGER[fjern.ukedag] }} forsvinner treffene fra uka før.{% endif %}
+<a href="{{ url_for('innstillinger') }}">Endre</a></p>
 
 {% for traad in traader %}
 {% set aapne = traad.treff | rejectattr("kvittert") | list %}

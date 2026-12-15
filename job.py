@@ -2,16 +2,17 @@
 """Det som skjer før og etter Claude i den daglige jobben. Kalles av run.sh.
 
 python3 job.py start        sjekker at alt er klart, og skriver ut dagens oppdrag til Claude
-python3 job.py slutt KODE   kontrollerer Claudes treff, lagrer dem, sender e-post og skriver runs.log
+python3 job.py slutt KODE   kontrollerer Claudes treff, lagrer dem og skriver runs.log
+
+E-posten sendes av varsling.py, når innstillingene sier det.
 """
 import json
 import sys
 import time
 from datetime import timedelta
 
-import send_mail
 from felles import (CACHE, DATA, INNBOKS, KJORINGER, MAKS_KALL, POTT, RESULTATER, TRAADER,
-                    endre_treff, i_dag, kall_i_dag, laas, les_env, les_json, naa, skriv_json)
+                    i_dag, kall_i_dag, laas, les_env, les_json, naa, skriv_json)
 
 JOBB = DATA / "jobb.json"   # det «slutt» må vite om kjøringen som «start» begynte på
 DAG = 24 * 60 * 60
@@ -72,7 +73,6 @@ def slutt(claude_kode):
             continue
         try:
             nye[traad["id"]] = lagre_nye_treff(traad, jobb["kjoring"], pott_tekst, feil)
-            send_ventende(traad)
         except Exception as e:   # en feil i én tråd skal ikke stoppe de andre
             feil.append(f"{traad['navn']}: {e}")
 
@@ -120,16 +120,6 @@ def rens(kandidat):
         "url": url if url.startswith("https://anbudsregisteret.no/") else "",
         "begrunnelse": tekst("begrunnelse", 600),
     }
-
-
-def send_ventende(traad):
-    """Sender treff som ikke er sendt ennå, også fra tidligere kjøringer der e-posten feilet."""
-    sti = RESULTATER / f"{traad['id']}.json"
-    ventende = [t for t in les_json(sti, []) if t["venter_epost"] and not t.get("kvittert")]
-    if not ventende or not traad["epost"]:
-        return
-    send_mail.send_treff(traad, ventende)
-    endre_treff(traad["id"], {t["id"] for t in ventende}, venter_epost=False)
 
 
 def loggfor(kjoring, kall, nye, feil):

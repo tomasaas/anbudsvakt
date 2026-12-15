@@ -9,19 +9,20 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 KOPI = Path(tempfile.mkdtemp(prefix="anbudsvakt-test-")) / "kopi"
 shutil.copytree(Path(__file__).resolve().parent.parent, KOPI, ignore=shutil.ignore_patterns("data", ".git", ".env"))
-(KOPI / ".env").write_text("SITE_PASSWORD=test$pass#ord\nSMTP_USER=BYTT_MEG\nANBUD_API_KEY=ar_test\n")
+(KOPI / ".env").write_text("SITE_PASSWORD=test$pass#ord\nSMTP_SERVER=BYTT_MEG\nSMTP_USER=BYTT_MEG\nANBUD_API_KEY=ar_test\n")
 sys.path.insert(0, str(KOPI))
 
 import app
 import felles
 import job
 import send_mail
+import varsling
 import visning
 
 TRAAD = {"id": "tomas", "navn": "Tomas", "prompt": "plc", "epost": ["a@example.com"], "aktiv": True}
@@ -99,30 +100,21 @@ class Jobb(MedTommeData):
             job.slutt(0)
         return felles.les_json(felles.RESULTATER / "tomas.json", []), felles.les_kjoringer()[-1]
 
-    def test_lagrer_uten_duplikater_og_sender_en_gang(self):
+    def test_lagrer_uten_duplikater_og_sender_ikke_selv(self):
         with mock.patch.object(send_mail, "send") as send:
             self.slutt([{"id": "1", "tittel": "A"}, {"id": "1", "tittel": "A"}])
             treff, kjoring = self.slutt([{"id": "1", "tittel": "A"}, {"id": "2", "tittel": "B"}])
             self.slutt([])
         self.assertEqual([t["id"] for t in treff], ["2", "1"])
+        self.assertEqual([t["venter_epost"] for t in treff], [True, True])
         self.assertEqual(kjoring["nye"], {"tomas": 1})
-        self.assertEqual([k.args[1] for k in send.call_args_list], ["Tomas: 1 nytt anbud"] * 2)
+        send.assert_not_called()   # varsling.py sender
 
     def test_kvittert_treff_kommer_ikke_tilbake(self):
-        with mock.patch.object(send_mail, "send"):
-            self.slutt([{"id": "1", "tittel": "A"}])
-            felles.endre_treff("tomas", {"1"}, kvittert=True)
-            treff, _ = self.slutt([{"id": "1", "tittel": "A"}])
+        self.slutt([{"id": "1", "tittel": "A"}])
+        felles.endre_treff("tomas", {"1"}, kvittert=True)
+        treff, _ = self.slutt([{"id": "1", "tittel": "A"}])
         self.assertEqual([(t["id"], t["kvittert"]) for t in treff], [("1", True)])
-
-    def test_epost_som_feiler_sendes_neste_gang(self):
-        treff, kjoring = self.slutt([{"id": "1", "tittel": "A"}])   # SMTP mangler i .env
-        self.assertTrue(treff[0]["venter_epost"])
-        self.assertIn("SMTP_USER", kjoring["feil"][0])
-        with mock.patch.object(send_mail, "send") as send:
-            treff, _ = self.slutt([])
-        send.assert_called_once()
-        self.assertFalse(treff[0]["venter_epost"])
 
     def test_forkaster_oppdiktede_treff_og_fremmede_lenker(self):
         with mock.patch.object(send_mail, "send"):
@@ -145,7 +137,7 @@ class Nettside(MedTommeData):
 
     def test_krever_passord(self):
         ukjent = app.app.test_client()
-        for sti in ("/", "/prompt", "/traader"):
+        for sti in ("/", "/prompt", "/traader", "/innstillinger"):
             self.assertEqual(self.hent(sti, ukjent).status_code, 302)
             self.assertEqual(self.hent(sti).status_code, 200)
         with mock.patch("time.sleep"):
@@ -204,8 +196,113 @@ class Nettside(MedTommeData):
         self.assertEqual(self.klient.post("/treff/ukjent", base_url="https://x").status_code, 404)
 
         with mock.patch.object(send_mail, "send_treff") as send:   # kvitterte treff sendes ikke
-            job.send_ventende(TRAAD)
+            varsling.send_ventende(TRAAD)
         self.assertEqual([t["id"] for t in send.call_args.args[1]], ["2"])
+
+
+def oslo(tekst):
+    return datetime.fromisoformat(tekst).replace(tzinfo=felles.naa().tzinfo)
+
+
+class Varsling(MedTommeData):
+    def setUp(self):
+        super().setUp()
+        felles.skriv_json(felles.TRAADER, [TRAAD])
+        self.treff = [{"id": "1", "tittel": "A", "oppdragsgiver": "", "frist": "", "estimert_verdi": None,
+                       "begrunnelse": "", "url": "", "kjoring": "2026-12-14T06:17:00", "venter_epost": True}]
+        felles.skriv_json(felles.RESULTATER / "tomas.json", self.treff)
+
+    def innstill(self, **epost):
+        felles.skriv_json(felles.INNSTILLINGER, {"epost": felles.STANDARD["epost"] | epost})
+
+    def kjor(self, tid, feil=None):
+        with mock.patch.object(send_mail, "send", side_effect=feil) as send:
+            varsling.kjor(oslo(tid))
+        return send.call_count
+
+    def nytt_treff(self):
+        felles.endre_treff("tomas", {"1"}, venter_epost=True)
+
+    def test_daglig_paa_valgt_klokkeslett(self):
+        self.innstill(klokkeslett="08:30")
+        self.assertEqual(self.kjor("2026-12-14T08:25"), 0)
+        self.assertEqual(self.kjor("2026-12-14T08:30"), 1)
+        self.nytt_treff()
+        self.assertEqual(self.kjor("2026-12-14T23:55"), 0)   # én gang per dag
+        self.assertEqual(self.kjor("2026-12-15T08:30"), 1)
+
+    def test_annen_hver_dag(self):
+        self.innstill(hyppighet="annenhver")
+        self.kjor("2026-12-14T07:00")
+        self.nytt_treff()
+        self.assertEqual(self.kjor("2026-12-15T07:00"), 0)
+        self.assertEqual(self.kjor("2026-12-16T07:00"), 1)
+
+    def test_ukentlig_paa_valgt_dag(self):
+        self.innstill(hyppighet="ukentlig", ukedag=4)   # fredag
+        self.assertEqual(self.kjor("2026-12-14T07:00"), 0)   # mandag
+        self.assertEqual(self.kjor("2026-12-18T07:00"), 1)   # fredag
+        self.nytt_treff()
+        self.assertEqual(self.kjor("2026-12-24T07:00"), 0)   # torsdag uka etter
+        self.assertEqual(self.kjor("2026-12-25T07:05"), 1)
+
+    def test_ingen_treff_ingen_epost(self):
+        felles.endre_treff("tomas", {"1"}, venter_epost=False)
+        self.assertEqual(self.kjor("2026-12-14T07:00"), 0)
+        self.assertEqual(felles.les_json(felles.UTSENDING, {})["tomas"]["sist_sendt"], "2026-12-14")
+
+    def test_feil_proves_igjen_om_en_time(self):
+        self.kjor("2026-12-14T07:00", feil=OSError("nede"))
+        self.assertIn("nede", felles.les_json(felles.UTSENDING, {})["tomas"]["feil"])
+        self.assertEqual(self.kjor("2026-12-14T07:30"), 0)
+        self.assertEqual(self.kjor("2026-12-14T08:00"), 1)
+        self.assertNotIn("feil", felles.les_json(felles.UTSENDING, {})["tomas"])
+        self.assertFalse(felles.les_json(felles.RESULTATER / "tomas.json", [])[0]["venter_epost"])
+
+    def test_venter_paa_morgenjobben(self):
+        import fcntl
+        with open(felles.DATA / ".jobb.lock", "w") as laas:
+            fcntl.flock(laas, fcntl.LOCK_EX)
+            self.assertEqual(self.kjor("2026-12-14T07:00"), 0)
+        self.assertEqual(self.kjor("2026-12-14T07:05"), 1)
+
+    def test_pause_og_uten_mottakere_faar_ingenting(self):
+        felles.skriv_json(felles.TRAADER, [TRAAD | {"aktiv": False}])
+        self.assertEqual(self.kjor("2026-12-14T07:00"), 0)
+        felles.skriv_json(felles.TRAADER, [TRAAD | {"epost": []}])
+        self.assertEqual(self.kjor("2026-12-14T07:00"), 0)
+
+
+class Innstillinger(MedTommeData):
+    def setUp(self):
+        super().setUp()
+        self.klient = app.app.test_client()
+        self.klient.post("/login", data={"passord": "test$pass#ord"}, base_url="https://x")
+
+    def lagre(self, **endret):
+        data = {"hyppighet": "daglig", "klokkeslett": "07:00", "epost_ukedag": "0",
+                "maate": "ukentlig", "fjern_ukedag": "1", "dager": "14"} | endret
+        return self.klient.post("/innstillinger", data=data, base_url="https://x", follow_redirects=True).text
+
+    def test_lagrer_og_avviser_tull(self):
+        felles.skriv_json(felles.TRAADER, [TRAAD])
+        self.assertIn("Lagret", self.lagre(hyppighet="ukentlig", epost_ukedag="4", klokkeslett="16:45",
+                                            maate="dager", dager="30"))
+        self.assertEqual(felles.les_innstillinger(), {
+            "epost": {"hyppighet": "ukentlig", "klokkeslett": "16:45", "ukedag": 4},
+            "fjern": {"maate": "dager", "ukedag": 1, "dager": 30}})
+        for tull in ({"klokkeslett": "25:00"}, {"hyppighet": "hver time"}, {"dager": "0"}, {"fjern_ukedag": "9"}):
+            self.assertIn("Ikke lagret", self.lagre(**tull))
+        self.assertEqual(felles.les_innstillinger()["epost"]["klokkeslett"], "16:45")
+        side = self.klient.get("/innstillinger", base_url="https://x").text
+        self.assertIn("kl. 16:45", side)
+        self.assertIn("Treff forsvinner etter 30 dager", self.klient.get("/", base_url="https://x").text)
+
+    def test_epostfeil_vises_paa_resultater(self):
+        felles.skriv_json(felles.TRAADER, [TRAAD])
+        felles.skriv_json(felles.UTSENDING, {"tomas": {"feil": "E-posten til Tomas feilet: nede",
+                                                       "prov_igjen": "2026-12-14T08:00+01:00"}})
+        self.assertIn("feilet: nede", self.klient.get("/", base_url="https://x").text)
 
 
 class Visning(unittest.TestCase):
@@ -214,6 +311,14 @@ class Visning(unittest.TestCase):
         self.assertEqual(felles.vises_fra(date(2026, 12, 14)), date(2026, 12, 7))    # mandag: forrige uke vises ennå
         self.assertEqual(felles.vises_fra(date(2026, 12, 15)), date(2026, 12, 14))   # tirsdag: bare denne uka
         self.assertEqual(felles.vises_fra(date(2026, 12, 21)), date(2026, 12, 14))   # neste mandag
+
+    def test_valgt_ukedag_og_antall_dager(self):
+        mandag = {"maate": "ukentlig", "ukedag": 0, "dager": 14}
+        self.assertEqual(felles.vises_fra(date(2026, 12, 14), mandag), date(2026, 12, 14))
+        torsdag = mandag | {"ukedag": 3}
+        self.assertEqual(felles.vises_fra(date(2026, 12, 16), torsdag), date(2026, 12, 7))
+        self.assertEqual(felles.vises_fra(date(2026, 12, 17), torsdag), date(2026, 12, 14))
+        self.assertEqual(felles.vises_fra(date(2026, 12, 15), {"maate": "dager", "dager": 7}), date(2026, 12, 9))
 
     def test_dato_og_belop(self):
         self.assertEqual(visning.dato("2027-01-14T12:00:00Z"), "14.01.2027 kl. 13:00")

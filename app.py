@@ -14,11 +14,15 @@ from datetime import timedelta
 from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from waitress import serve
 
+import varsling
 import visning
-from felles import RESULTATER, TRAADER, endre_treff, laas, les_env, les_json, les_kjoringer, naa, skriv_json, vises_fra
+from felles import (INNSTILLINGER, RESULTATER, TRAADER, endre_treff, laas, les_env, les_innstillinger, les_json,
+                    les_kjoringer, naa, skriv_json, vises_fra)
 
 PASSORD = les_env("SITE_PASSWORD")
 EPOST = re.compile(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+")
+KLOKKESLETT = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+UKEDAGER = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"]
 
 app = Flask(__name__)
 app.secret_key = secrets.token_bytes(32)   # ny ved hver omstart: da må man logge inn på nytt
@@ -29,6 +33,7 @@ app.config.update(
     MAX_CONTENT_LENGTH=1024 * 1024,
 )
 app.jinja_env.filters.update(dato=visning.dato, belop=visning.belop)
+app.jinja_env.globals.update(UKEDAGER=UKEDAGER)
 
 
 # --- Innlogging ---
@@ -63,11 +68,14 @@ def logg_ut():
 def resultater():
     kjoringer = les_kjoringer()
     traader = les_json(TRAADER, [])
-    fra = vises_fra(naa().date()).isoformat()
+    fjern = les_innstillinger()["fjern"]
+    fra = vises_fra(naa().date(), fjern).isoformat()
     for traad in traader:   # eldre treff blir liggende i fila, så jobben ikke finner dem igjen
         treff = les_json(RESULTATER / f"{traad['id']}.json", [])   # nyeste først
         traad["treff"] = [t for t in treff if t["kjoring"][:10] >= fra]
-    return render_template("resultater.html", traader=traader, fra=fra, siste=kjoringer[-1] if kjoringer else None)
+    epost_feil = [s["feil"] for s in varsling.status(traader).values() if s.get("feil")]
+    return render_template("resultater.html", traader=traader, fra=fra, fjern=fjern, epost_feil=epost_feil,
+                           siste=kjoringer[-1] if kjoringer else None)
 
 
 @app.post("/treff/<traad_id>")
@@ -143,7 +151,50 @@ def slett_traad(traad_id):
     return redirect(url_for("traader"))
 
 
+# --- Fane 4: Innstillinger ---
+
+@app.get("/innstillinger")
+def innstillinger():
+    traader = les_json(TRAADER, [])
+    return render_template("innstillinger.html", innst=les_innstillinger(), traader=traader,
+                           status=varsling.status(traader))
+
+
+@app.post("/innstillinger")
+def lagre_innstillinger():
+    skjema = request.form
+    epost = {"hyppighet": skjema.get("hyppighet"), "klokkeslett": skjema.get("klokkeslett", "").strip(),
+             "ukedag": tall(skjema.get("epost_ukedag"))}
+    fjern = {"maate": skjema.get("maate"), "ukedag": tall(skjema.get("fjern_ukedag")), "dager": tall(skjema.get("dager"))}
+    gale = []
+    if epost["hyppighet"] not in ("daglig", "annenhver", "ukentlig"):
+        gale.append("hvor ofte")
+    if not KLOKKESLETT.fullmatch(epost["klokkeslett"]):
+        gale.append("klokkeslett (skriv f.eks. 07:00)")
+    if fjern["maate"] not in ("ukentlig", "dager"):
+        gale.append("når treff fjernes")
+    if epost["ukedag"] not in range(7) or fjern["ukedag"] not in range(7):
+        gale.append("ukedag")
+    if fjern["dager"] not in range(1, 366):
+        gale.append("antall dager (1–365)")
+    if gale:
+        flash(f"Ikke lagret. Sjekk {', '.join(gale)}.")
+    else:
+        with laas(INNSTILLINGER):
+            skriv_json(INNSTILLINGER, {"epost": epost, "fjern": fjern})
+        flash("Lagret innstillingene.")
+    return redirect(url_for("innstillinger"))
+
+
 # --- Hjelpere ---
+
+def tall(tekst):
+    try:
+        return int(tekst)
+    except (TypeError, ValueError):
+        return None
+
+
 
 def endre_traad(traad_id, **endringer):
     """Oppdaterer én tråd i threads.json og returnerer navnet."""
